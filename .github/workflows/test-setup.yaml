@@ -13,12 +13,19 @@ jobs:
   test-latest-version:
     strategy:
       matrix:
-        os: [ubuntu-20.04, ubuntu-22.04, ubuntu-latest, macos-11, macos-12]
+        os: 
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-latest
+          - ubuntu-22.04-arm
+          - ubuntu-24.04-arm
+          - macos-13
+          - macos-latest
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v5
       - name: Setup scalingo CLI
         uses: ./
         with:
@@ -39,21 +46,28 @@ jobs:
   test-specific-version:
     strategy:
       matrix:
-        os: [ubuntu-20.04, ubuntu-22.04, ubuntu-latest, macos-11, macos-12]
+        os: 
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-latest
+          - ubuntu-22.04-arm
+          - ubuntu-24.04-arm
+          - macos-13
+          - macos-latest
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v5
       - name: Setup scalingo CLI
         uses: ./
         with:
-          version: 1.28.1
+          version: 1.33.0
           region: 'osc-fr1'
       - name: Check version
         run: |
           # given
-          wanted_version=1.28.1
+          wanted_version=1.33.0
           # when
           installed_version=$(scalingo --version)
           # then
@@ -64,12 +78,19 @@ jobs:
     if: ${{ github.repository == 'scalingo-community/setup-scalingo' }}
     strategy:
       matrix:
-        os: [ubuntu-20.04, ubuntu-22.04, ubuntu-latest, macos-11, macos-12]
+        os: 
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-latest
+          - ubuntu-22.04-arm
+          - ubuntu-24.04-arm
+          - macos-13
+          - macos-latest
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v5
       - name: Setup scalingo CLI
         uses: ./
         with:
