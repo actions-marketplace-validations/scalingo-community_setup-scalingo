@@ -16,16 +16,16 @@ jobs:
         os: 
           - ubuntu-22.04
           - ubuntu-24.04
-          - ubuntu-latest
-          - ubuntu-22.04-arm
+          - ubuntu-26.04
           - ubuntu-24.04-arm
-          - macos-13
-          - macos-latest
+          - ubuntu-26.04-arm
+          - macos-15
+          - macos-26
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Setup scalingo CLI
         uses: ./
         with:
@@ -49,16 +49,16 @@ jobs:
         os: 
           - ubuntu-22.04
           - ubuntu-24.04
-          - ubuntu-latest
-          - ubuntu-22.04-arm
+          - ubuntu-26.04
           - ubuntu-24.04-arm
-          - macos-13
-          - macos-latest
+          - ubuntu-26.04-arm
+          - macos-15
+          - macos-26
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Setup scalingo CLI
         uses: ./
         with:
@@ -81,16 +81,16 @@ jobs:
         os: 
           - ubuntu-22.04
           - ubuntu-24.04
-          - ubuntu-latest
-          - ubuntu-22.04-arm
+          - ubuntu-26.04
           - ubuntu-24.04-arm
-          - macos-13
-          - macos-latest
+          - ubuntu-26.04-arm
+          - macos-15
+          - macos-26
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Setup scalingo CLI
         uses: ./
         with:
