@@ -9,18 +9,21 @@ permissions:
 
 name: release-please-setup-scalingo
 
-env:
-  ACTION_NAME: release-please-action
-
 jobs:
   release-please:
     runs-on: ubuntu-latest
     steps:
-      - uses: google-github-actions/release-please-action@v4
+      # `id` is required: the steps below rely on
+      # `steps.release.outputs.release_created` to create the moving tags.
+      # `release-type` must not be set here: the release configuration
+      # (release type, versioning strategy and changelog sections) lives in
+      # release-please-config.json, with the current versions in
+      # .release-please-manifest.json.
+      - uses: googleapis/release-please-action@v5
+        id: release
         with:
-          release-type: simple
-          package-name: ${{ env.ACTION_NAME }}
-          extra-files: README.md
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/checkout@v7
         if: ${{ steps.release.outputs.release_created }}
@@ -29,7 +32,9 @@ jobs:
         run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git remote add gh-token "https://${{ secrets.GITHUB_TOKEN }}@github.com/scalingo-community/setup-scalingo.git"
+          # `actions/checkout` above already configured authenticated
+          # credentials for `origin` (persist-credentials), so no token
+          # needs to be embedded in a remote URL here.
           git tag -d v${{ steps.release.outputs.major }} || true
           git tag -d v${{ steps.release.outputs.major }}.${{ steps.release.outputs.minor }} || true
           git push origin :v${{ steps.release.outputs.major }} || true

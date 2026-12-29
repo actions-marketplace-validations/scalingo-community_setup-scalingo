@@ -43,9 +43,11 @@ runs:
   steps:
     - name: Install Scalingo CLI
       run: |
+        set -euo pipefail
+
         echo "------> Installing Scalingo client..."
 
-        if [ "x$DEBUG" = "xtrue" ] ; then
+        if [ "x${DEBUG:-}" = "xtrue" ] ; then
           set -x
         fi
 
@@ -63,17 +65,26 @@ runs:
           x86_64)
             arch=amd64
             ;;
-          aarch64)
+          aarch64|arm64)
             arch=arm64
             ;;
-          i686)
+          i686|i386)
             arch=386
+            ;;
+          *)
+            echo "::error::Unsupported architecture: $(uname -m). The Scalingo CLI is published for amd64, arm64 and 386. Check the runner architecture or pin a 'version' input matching an existing release asset." >&2
+            exit 1
             ;;
         esac
 
         echo "------> Architecture detected: $arch"
 
-        tmpdir=$(mktemp -d /tmp/scalingo_cli_XXX)
+        # Use the runner-managed temp directory when available, with a
+        # portable fallback. More Xs in the template avoid collisions.
+        tmpdir=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/scalingo_cli_XXXXXX")
+
+        # Remove the temp directory on exit, whatever the outcome.
+        trap 'rm -rf "$tmpdir"' EXIT
 
         if [[ "${SCALINGO_CLI_VERSION}" == "latest" ]]; then
           version=$(curl --silent https://cli-dl.scalingo.com/version | tr -d ' \t\n')
@@ -87,15 +98,22 @@ runs:
           exit 1
         fi
 
+        # Validate the version early: it is interpolated into the download URL,
+        # so anything outside 'latest' or a semver would produce a bogus request.
+        if [[ ! "$version" =~ ^(latest|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+          echo "::error::Invalid CLI version '$version'. Use 'latest' or a semver like 1.33.0." >&2
+          exit 1
+        fi
+
         echo "------> Version of the CLI to install: $version"
 
         dirname="scalingo_${version}_${os}_${arch}"
         archive_name="${dirname}.${ext}"
-        url=https://github.com/Scalingo/cli/releases/download/${version}/${archive_name}
+        url="https://github.com/Scalingo/cli/releases/download/${version}/${archive_name}"
 
         echo "------> Downloading Scalingo client...  "
-        curl --silent --fail --location --output ${tmpdir}/${archive_name} ${url}
-        if [ ! -f ${tmpdir}/${archive_name} ]; then
+        curl --silent --fail --location --retry 3 --retry-all-errors --retry-delay 2 --output "${tmpdir}/${archive_name}" "${url}"
+        if [ ! -f "${tmpdir}/${archive_name}" ]; then
           echo "" >&2
           echo "ERROR-> Fail to download the CLI archive" >&2
           exit 1
@@ -104,7 +122,7 @@ runs:
         echo "------> Extracting...   "
         tar -C "${tmpdir}" -x -f "${tmpdir}/${archive_name}"
 
-        exe_path=${tmpdir}/${dirname}/scalingo
+        exe_path="${tmpdir}/${dirname}/scalingo"
         if [ ! -f "$exe_path" ]; then
           echo "" >&2
           echo "------> Fail to extract the CLI archive" >&2
@@ -113,19 +131,17 @@ runs:
         echo "Binary extracted"
 
         target_dir="${{ github.action_path }}/bin"
-        mkdir "${target_dir}"
+        mkdir -p "${target_dir}"
 
         target="${target_dir}/scalingo"
-        
-        mv $exe_path "$target" ; rc=$?
 
-        if [ $rc -ne 0 ] ; then
-          echo " !     Fail to install Scalingo client (return $rc)"
-        else
-          echo "------> Installation completed, the command 'scalingo' is available."
+        if ! mv "$exe_path" "$target"; then
+          echo "::error::Fail to install Scalingo client. Could not move '$exe_path' to '$target'. Check disk space and permissions, then re-run the job." >&2
+          exit 1
         fi
+        echo "------> Installation completed, the command 'scalingo' is available at $target."
 
-        echo ${{github.action_path}}/bin/ >> ${GITHUB_PATH}
+        echo "${{ github.action_path }}/bin/" >> "${GITHUB_PATH}"
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -133,35 +149,46 @@ runs:
     - name: Configure Scalingo CLI
       shell: bash
       run: |
+        set -euo pipefail
+
         echo "------> Configuring Scalingo CLI"
 
-        echo "LOG_FILE=/dev/stdout" >> $GITHUB_ENV
+        echo "LOG_FILE=/dev/stdout" >> "$GITHUB_ENV"
 
         # Disable the update checker
-        echo "DISABLE_UPDATE_CHECKER=true" >> $GITHUB_ENV
+        echo "DISABLE_UPDATE_CHECKER=true" >> "$GITHUB_ENV"
         export DISABLE_UPDATE_CHECKER=true
-        echo "DISABLE_INTERACTIVE=true" >> $GITHUB_ENV
+        echo "DISABLE_INTERACTIVE=true" >> "$GITHUB_ENV"
         export DISABLE_INTERACTIVE=true
 
         # Configure development urls for debugging purposes
-        [[ -n "${UNSECURE_SSL}" ]] && echo "UNSECURE_SSL=${UNSECURE_SSL}" >> $GITHUB_ENV
-        [[ -n "${SCALINGO_API_URL}" ]] && echo "SCALINGO_API_URL=${SCALINGO_API_URL}" >> $GITHUB_ENV
-        [[ -n "${SCALINGO_AUTH_URL}" ]] && echo "SCALINGO_AUTH_URL=${SCALINGO_AUTH_URL}" >> $GITHUB_ENV
-        [[ -n "${SCALINGO_DB_URL}" ]] && echo "SCALINGO_DB_URL=${SCALINGO_DB_URL}" >> $GITHUB_ENV
-        [[ -n "${SCALINGO_SSH_HOST}" ]] && echo "SCALINGO_SSH_HOST=${SCALINGO_SSH_HOST}" >> $GITHUB_ENV
+        if [[ -n "${UNSECURE_SSL}" ]]; then echo "UNSECURE_SSL=${UNSECURE_SSL}" >> "$GITHUB_ENV"; fi
+        if [[ -n "${SCALINGO_API_URL}" ]]; then echo "SCALINGO_API_URL=${SCALINGO_API_URL}" >> "$GITHUB_ENV"; fi
+        if [[ -n "${SCALINGO_AUTH_URL}" ]]; then echo "SCALINGO_AUTH_URL=${SCALINGO_AUTH_URL}" >> "$GITHUB_ENV"; fi
+        if [[ -n "${SCALINGO_DB_URL}" ]]; then echo "SCALINGO_DB_URL=${SCALINGO_DB_URL}" >> "$GITHUB_ENV"; fi
+        if [[ -n "${SCALINGO_SSH_HOST}" ]]; then echo "SCALINGO_SSH_HOST=${SCALINGO_SSH_HOST}" >> "$GITHUB_ENV"; fi
 
         echo "------> Set the region to ${SCALINGO_REGION}"
-        echo "SCALINGO_REGION=${SCALINGO_REGION}" >> $GITHUB_ENV
+        echo "SCALINGO_REGION=${SCALINGO_REGION}" >> "$GITHUB_ENV"
 
         if [[ -n "${SCALINGO_API_TOKEN}" ]]; then
           echo "------> Log in to Scalingo with API token"
-          scalingo login --api-token ${SCALINGO_API_TOKEN} >&1 2>&1
-          scalingo config --region ${SCALINGO_REGION} >&1 2>&1
+          if ! scalingo login --api-token "${SCALINGO_API_TOKEN}" >&1 2>&1; then
+            echo "::error::Scalingo login failed. Check that the 'api_token' input holds a valid API token with access to region '${SCALINGO_REGION}'." >&2
+            exit 1
+          fi
+          if ! scalingo config --region "${SCALINGO_REGION}" >&1 2>&1; then
+            echo "::error::Failed to set Scalingo region to '${SCALINGO_REGION}'. Check that the 'region' input is a valid region (e.g. osc-fr1)." >&2
+            exit 1
+          fi
+          echo "------> Successfully logged in and region set to ${SCALINGO_REGION}"
+        else
+          echo "------> No API token provided, skipping login (subsequent steps can use the SCALINGO_API_TOKEN environment variable)."
         fi
 
         if [[ -n "${SCALINGO_APP}" ]]; then
           echo "------> Set the default app to ${SCALINGO_APP}"
-          echo "SCALINGO_APP=${SCALINGO_APP}" >> $GITHUB_ENV
+          echo "SCALINGO_APP=${SCALINGO_APP}" >> "$GITHUB_ENV"
         fi
       env:
         SCALINGO_API_TOKEN: ${{ inputs.api_token }}
@@ -176,15 +203,17 @@ runs:
     - name: Configure Scalingo Git remote
       shell: bash
       run: |
+        set -euo pipefail
+
         echo "------> Configure Scalingo Git remote"
 
-        if [ -z $SCALINGO_APP ]; then
-          echo "------> No region. The git remote cannot be configured without a region."
+        if [ -z "${SCALINGO_APP:-}" ]; then
+          echo "::warning::No app name. The git remote cannot be configured without an app name (input 'app_name'). Skipping git remote configuration."
           exit 0
         fi
 
-        if [ -z $SCALINGO_REGION ]; then
-          echo "WARNING: No app name. The git remote cannot be configured without an app name."
+        if [ -z "${SCALINGO_REGION:-}" ]; then
+          echo "::warning::No region. The git remote cannot be configured without a region (input 'region'). Skipping git remote configuration."
           exit 0
         fi
 
@@ -194,7 +223,9 @@ runs:
           exit 0
         fi
 
-        scalingo git-setup --remote ${{ inputs.git_remote }}
-        echo "------> Git remote \"${{ inputs.git_remote }}\" configured"
+        scalingo git-setup --remote "$GIT_REMOTE"
+        echo "------> Git remote \"$GIT_REMOTE\" configured"
+      env:
+        GIT_REMOTE: ${{ inputs.git_remote }}
 
 
